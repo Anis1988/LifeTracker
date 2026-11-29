@@ -64,16 +64,18 @@ export function parseBankAlert(m: AlertMail): AlertTx | null {
 
   // Merchant: labelled ("Where: NETFLIX.COM", "Merchant: …"), then "at NETFLIX.COM, a pending…", "at NETFLIX on …".
   const mer = (pp ? [pp[0], pp[2]] as unknown as RegExpMatchArray : null) ?? all.match(/(?:where|merchant(?: name)?|description|at merchant)\s*:\s*([^\n]{2,60})/i)
-    ?? all.match(/\bat ([A-Z0-9][^\n,]{1,50}?)(?:,| on | for | was | using | with your|\.\s|\n)/)
+    // Chase: "Your $54.21 transaction with KROGER #123", and "Merchant KROGER #123" lines without a colon.
+    ?? m.subject.match(/[Tt]ransaction with ([A-Z0-9][^\n]{1,49}?)\s*$/) ?? all.match(/^[ \t]*(?:[Mm]erchant|MERCHANT)(?: [Nn]ame| NAME)?[ \t]+([A-Z0-9][^\n]{1,59})/m)
+    ?? all.match(/\bat (?!\d{1,2}:\d{2})([A-Z0-9][^\n,]{1,50}?)(?:,| on | for | was | using | with your|\.\s|\n)/)
     ?? all.match(/\bwith ([A-Z0-9][^\n,]{1,50}?)(?:,| on | for | was |\.\s|\n)/);
   const merchant = mer ? clean(mer[1]) : '';
   if (!merchant || merchant.length < 2 || /^(your|the|a|an)\b/i.test(merchant)) return null;
 
   // Date: labelled, then "on March 5, 2026", else the day the email arrived.
-  const dt = all.match(/(?:date|transaction date|posted)\s*:\s*([^\n]{6,30})/i) ?? all.match(/transaction date\s+([A-Za-z]{3,9}\.? \d{1,2},? \d{4})/i) ?? all.match(/\bon ((?:[A-Za-z]{3,9}\.? \d{1,2},? \d{4})|(?:\d{1,2}\/\d{1,2}\/\d{2,4}))/);
+  const dt = all.match(/(?:date|transaction date|posted)\s*:\s*([^\n]{6,30})/i) ?? all.match(/^\s*(?:transaction )?date\s+((?:[A-Za-z]{3,9}\.? \d{1,2},? \d{4})|(?:\d{1,2}\/\d{1,2}\/\d{2,4}))/im) ?? all.match(/transaction date\s+([A-Za-z]{3,9}\.? \d{1,2},? \d{4})/i) ?? all.match(/\bon ((?:[A-Za-z]{3,9}\.? \d{1,2},? \d{4})|(?:\d{1,2}\/\d{1,2}\/\d{2,4}))/);
   const posted = dt ? toDay(dt[1], m.date) : m.date;
 
-  const last4 = all.match(/(?:ending in|ending|account ending|card ending|ending with|x{2,}|\*{2,})\s*:?\s*(\d{4})\b/i)?.[1];
+  const last4 = all.match(/(?:ending in|ending|account ending|card ending|ending with|x{2,}|\*{2,}|\(\.{3}|\(…)\s*:?\s*(\d{4})\b/i)?.[1];
   return { bank, amount, merchant: merchant.slice(0, 80), posted, account: `${bank}${last4 ? ` …${last4}` : ''}` };
 }
 
