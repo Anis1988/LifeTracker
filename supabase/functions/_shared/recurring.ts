@@ -12,6 +12,8 @@ const NOISE = /\b(pos|ach|debit|credit|purchase|payment|pmt|recurring|autopay|au
 export function merchantKey(description: string): string {
   const s = description.toLowerCase()
     .replace(/https?:\/\/\S+/g, ' ')
+    // A reference code after the "*" that changes with every charge ("AMAZON PRIME*2K4LM8XY2"): not part of the name.
+    .replace(/\*\s*(?=[a-z0-9]*\d[a-z0-9]*\d)[a-z0-9]{6,}\b/g, ' ')
     .replace(/[*#]/g, ' ')
     .replace(/\.(com|net|org|co|io|tv)\b/g, ' ')
     .replace(/\d[\d\-/ ]{3,}/g, ' ') // phone numbers, dates, card digits, store numbers
@@ -57,6 +59,20 @@ export function guessCategory(name: string): Category {
 }
 const titleCase = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
+const near = (a: number, ref: number) => Math.abs(a - ref) <= Math.max(1, ref * 0.25);
+/** The steady rhythm of these charges (most gaps fit it), or none. */
+function rhythmOf(list: Tx[]): (typeof RHYTHMS)[number] | undefined {
+  const gaps = list.slice(1).map((t, i) => daysBetween(list[i].posted, t.posted)).filter((g) => g > 0);
+  if (!gaps.length) return undefined;
+  const gap = median(gaps);
+  const rhythm = RHYTHMS.find((r) => Math.abs(gap - r.days) <= r.slack);
+  if (!rhythm) return undefined;
+  // Most gaps must fit the rhythm (a coffee shop visited "about monthly" by chance doesn't count).
+  const fits = gaps.filter((g) => Math.abs(g - rhythm.days) <= rhythm.slack * 1.5).length;
+  return fits / gaps.length < 0.7 ? undefined : rhythm;
+}
+const plainWords = (d: string) => d.toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim();
+
 /** Groups money-out transactions by company and keeps the ones that repeat at a steady rhythm. */
 export function findRecurring(txs: Tx[], minCharges = 2): Recurring[] {
   const groups = new Map<string, Tx[]>();
@@ -68,40 +84,55 @@ export function findRecurring(txs: Tx[], minCharges = 2): Recurring[] {
   }
   const out: Recurring[] = [];
   for (const [key, list] of groups) {
-    const sorted = [...list].sort((a, b) => a.posted.localeCompare(b.posted));
+    // The same charge seen twice (its bank alert email and the bank line, or a CSV import): counted once.
+    const sorted: Tx[] = [];
+    for (const t of [...list].sort((a, b) => a.posted.localeCompare(b.posted))) {
+      if (!sorted.some((p) => Math.abs(p.amount - t.amount) < 0.01 && daysBetween(p.posted, t.posted) <= 3)) sorted.push(t);
+    }
     // The same amount band: most charges within 25% of the typical one (a price change is fine).
     const amounts = sorted.map((t) => -t.amount);
     const typical = median(amounts);
-    const steady = sorted.filter((t) => Math.abs(-t.amount - typical) <= Math.max(1, typical * 0.25));
-    if (steady.length < minCharges) continue;
-    const gaps = steady.slice(1).map((t, i) => daysBetween(steady[i].posted, t.posted)).filter((g) => g > 0);
-    if (!gaps.length) continue;
-    const gap = median(gaps);
-    const rhythm = RHYTHMS.find((r) => Math.abs(gap - r.days) <= r.slack);
+    let steady = sorted.filter((t) => near(-t.amount, typical));
+    let rhythm = steady.length >= minCharges ? rhythmOf(steady) : undefined;
+    // 💲 A bigger price change (more than a quarter, up or down): the latest charges sit at the new price, right
+    // after the old ones and on the same rhythm. Without this the bill kept its old price and then vanished.
+    const lastAmount = amounts[amounts.length - 1];
+    if (!rhythm || !near(lastAmount, typical)) {
+      let i = sorted.length - 1;
+      while (i > 0 && near(amounts[i - 1], lastAmount)) i--;
+      const before = sorted.slice(0, i);
+      const oldRef = before.length ? median(before.map((t) => -t.amount)) : 0;
+      const old = before.filter((t) => near(-t.amount, oldRef));
+      const was = old.length >= Math.max(2, minCharges) ? rhythmOf(old) : undefined;
+      const joined = [...old, ...sorted.slice(i)];
+      const step = was ? daysBetween(old[old.length - 1].posted, sorted[i].posted) : 0;
+      if (was && Math.abs(step - was.days) <= was.slack * 1.5 && rhythmOf(joined) === was) { steady = joined; rhythm = was; }
+    }
     if (!rhythm) continue;
-    // Most gaps must fit the rhythm (a coffee shop visited "about monthly" by chance doesn't count).
-    const fits = gaps.filter((g) => Math.abs(g - rhythm.days) <= rhythm.slack * 1.5).length;
-    if (fits / gaps.length < 0.7) continue;
     const last = steady[steady.length - 1];
     // Stopped: no charge for more than 2 rhythms → probably cancelled.
     if (daysBetween(last.posted, new Date().toISOString().slice(0, 10)) > rhythm.days * 2 + rhythm.slack) continue;
-    const lastAmount = -last.amount;
-    const prev = steady.length >= 2 ? -steady[steady.length - 2].amount : lastAmount;
+    const amount = -last.amount;
+    const prev = steady.length >= 2 ? -steady[steady.length - 2].amount : amount;
+    // "AT&T" → key "at", "T-MOBILE" → "mobile": the full description names the kind when the key alone can't.
+    const cat = guessCategory(key);
     out.push({
-      key, name: titleCase(key), cycle: rhythm.cycle, amount: Math.round(lastAmount * 100) / 100, lastDate: last.posted,
-      nextDue: addCycle(last.posted, rhythm.cycle), count: steady.length, category: guessCategory(key),
+      key, name: titleCase(key), cycle: rhythm.cycle, amount: Math.round(amount * 100) / 100, lastDate: last.posted,
+      nextDue: addCycle(last.posted, rhythm.cycle), count: steady.length, category: cat === 'other' ? guessCategory(plainWords(last.description)) : cat,
       charges: steady.slice(-6).map((t) => ({ date: t.posted, amount: -t.amount })),
-      ...(Math.abs(lastAmount - prev) >= 0.01 && Math.abs(lastAmount - prev) / prev >= 0.02 ? { priceChange: { from: prev, to: lastAmount, date: last.posted } } : {}),
+      ...(Math.abs(amount - prev) >= 0.01 && Math.abs(amount - prev) / prev >= 0.02 ? { priceChange: { from: prev, to: amount, date: last.posted } } : {}),
     });
   }
   return out.sort((a, b) => b.amount - a.amount);
 }
 
+/** b inside a: anywhere for 5+ letters ("tmobile" has "mobile"), else only as whole words ("at" is not in "state farm"). */
+const within = (a: string, b: string) => !!b && (a === b || (b.length >= 5 ? a.includes(b) : ` ${a} `.includes(` ${b} `)));
 /** Is this transaction a charge of that bill? (the bank name you saved, or the bill's name) */
 export function matchesItem(item: Pick<Item, 'merchant' | 'name'>, key: string): boolean {
-  const k = key.toLowerCase();
+  const k = key.toLowerCase().trim();
   const m = (item.merchant ?? '').toLowerCase().trim();
-  if (m && (k === m || k.includes(m) || m.includes(k))) return true;
+  if (m && (within(k, m) || within(m, k))) return true;
   const n = merchantKey(item.name);
-  return !!n && n.length >= 4 && (k.includes(n) || n.includes(k));
+  return !!n && n.length >= 4 && (within(k, n) || within(n, k));
 }
