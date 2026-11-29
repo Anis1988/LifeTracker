@@ -314,7 +314,7 @@ async function handle(req: Request): Promise<Response> {
       }
     }
   } catch (e) {
-    if (e instanceof z.ZodError) return json({ error: 'Invalid request.' }, 400);
+    if (e instanceof z.ZodError || e instanceof SyntaxError) return json({ error: 'Invalid request.' }, 400); // not JSON, or not a known action
     const status = e instanceof HttpError ? e.status : 500;
     return json({ error: (e instanceof Error ? e.message : String(e)).slice(0, 500) }, status);
   }

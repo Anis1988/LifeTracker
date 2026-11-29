@@ -58,7 +58,7 @@ async function handle(req: Request): Promise<Response> {
     await saveConnection(db, userId, 'phone', null, { seenTexts: [...seen].slice(-500), lastText: new Date().toISOString() });
     return json({ results });
   } catch (e) {
-    if (e instanceof z.ZodError) return json({ error: 'Invalid request.' }, 400);
+    if (e instanceof z.ZodError || e instanceof SyntaxError) return json({ error: 'Invalid request.' }, 400);
     return json({ error: (e instanceof Error ? e.message : String(e)).slice(0, 300) }, 500);
   }
 }

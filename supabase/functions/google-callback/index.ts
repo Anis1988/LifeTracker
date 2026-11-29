@@ -16,7 +16,9 @@ Deno.serve(async (req) => {
     if (!payload || sig !== (await sign(payload))) return back('The Google sign-in link was not valid. Try again from Settings.');
     const st = JSON.parse(atob(payload)) as { u: string; b: string; t: number; x?: string };
     if (Date.now() - st.t > 15 * 60_000) return back('The Google sign-in took too long. Try again from Settings.');
-    const to = site && st.b.startsWith(new URL(site).origin) ? st.b.split('#')[0] : site;
+    // Back to the page you started from, only on the website itself (same origin: "github.io.evil.com" doesn't count).
+    const sameSite = (() => { try { return new URL(st.b).origin === new URL(site).origin; } catch { return false; } })();
+    const to = sameSite ? st.b.split('#')[0] : site;
     if (u.searchParams.get('error')) return back('Google sign-in was cancelled.', to);
     const t = await exchange(u.searchParams.get('code') ?? '');
     const db = admin();
