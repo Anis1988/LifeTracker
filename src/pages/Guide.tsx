@@ -45,6 +45,8 @@ import { QuickAddList } from '../components/QuickAdd';
 import { searchAll } from '../lib/search';
 import { AddedCard } from './Home';
 import { MailEveryPicker, MailNowButton, MailPill } from '../components/MailCheck';
+import { KeyRows } from '../components/Keys';
+import { keyStates } from '../../supabase/functions/_shared/keys.ts';
 
 /* made-up examples, only for this guide */
 const d = (days: number) => new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10);
@@ -264,6 +266,8 @@ const Example = ({ children, caption }: { children: ReactNode; caption: string }
     <figcaption className="px-1 text-xs text-slate-500 dark:text-slate-400">{caption}</figcaption>
   </figure>
 );
+/* made-up keys: the real list, with a pretend server that has only the secret key and Gemini */
+const KEYS_EX = keyStates((n) => (n === 'LT_SECRET_KEY' || n === 'GEMINI_API_KEY' ? 'made-up-value-long-enough' : '')).filter((k) => ['secret', 'gemini', 'claude', 'google'].includes(k.id));
 /* made-up pause states, only for this guide (the buttons do nothing here) */
 const PAUSE_OFF: Pause = { p: { paused: false, at: null }, busy: false, flip: async () => undefined };
 const PAUSE_ON: Pause = { p: { paused: true, at: '2026-11-15T21:20:00Z' }, busy: false, flip: async () => undefined };
@@ -815,13 +819,22 @@ export function Guide() {
           <li><b>Supabase</b>: the project is linked to GitHub; pushing to <code>main</code> updates the database, the server functions and the website (see README).</li>
           <li><b>Sign-in code (optional)</b>: Supabase only lets you edit its emails once you use your own email sender (Authentication → Emails → SMTP settings, e.g. Resend). Then, in the <b>Magic Link</b> email, add <code>Or type this code: {'{{ .Token }}'}</code> to sign in with a 6-digit code too.</li>
           <li><b>Sign-in</b>: Supabase → Authentication → URL configuration: Site URL = the website address. For “Continue with Google”, turn on the Google provider with the same Google client.</li>
-          <li><b>Server secrets</b> (Supabase → Edge Functions → Secrets): <code>LT_SECRET_KEY</code> (long random text), <code>CRON_SECRET</code>, <code>SITE_URL</code>, <code>LT_ALLOWED_EMAILS</code> (your email: only you can use the automatic parts), <code>GEMINI_API_KEY</code> (free), optional <code>GROQ_API_KEY</code>, <code>ANTHROPIC_API_KEY</code>, <code>GOOGLE_CLIENT_ID</code>/<code>GOOGLE_CLIENT_SECRET</code>, <code>RESEND_API_KEY</code>.</li>
+          <li><b>Server secrets</b> (Supabase → Edge Functions → Secrets): <code>LT_SECRET_KEY</code> (long random text), <code>CRON_SECRET</code>, <code>SITE_URL</code>, <code>LT_ALLOWED_EMAILS</code> (your email: only you can use the automatic parts), <code>GEMINI_API_KEY</code> (free), optional <code>GROQ_API_KEY</code>, <code>ANTHROPIC_API_KEY</code>, <code>GOOGLE_CLIENT_ID</code>/<code>GOOGLE_CLIENT_SECRET</code>, <code>RESEND_API_KEY</code>. Me → Settings → 🗝️ Keys on the server shows which ones are there.</li>
           <li><b>Google Cloud</b>: enable the Calendar and Gmail APIs, make an OAuth “Web” client with the redirect <code>https://&lt;project&gt;.supabase.co/functions/v1/google-callback</code>, add yourself as a test user (and every extra Gmail address you add in Settings → Google, while the app is still in Testing), then publish the app (otherwise Google signs you out every 7 days).</li>
           <li><b>Morning run</b>: Supabase → Vault: add <code>lt_project_url</code> and <code>lt_cron_secret</code> (same as CRON_SECRET).</li>
           <li><b>Mailing lists (optional)</b>: Google Cloud → Google Auth Platform → Data Access → add the scope <code>gmail.modify</code>, then Settings → Mailing lists → Allow “Manage mailing lists”.</li>
           <li><b>Android app</b>: Supabase → Authentication → URL configuration → Redirect URLs: add <code>https://anis1988.github.io/LifeTracker/**</code> (so sign-in links reach the page that opens the app). Then install it (see “Android app”).</li>
           <li><b>iPhone</b>: open the website in Safari and “Add to Home Screen”.</li>
         </ol>
+      </Fold>
+
+      <Fold icon="🗝️" title="Keys on the server">
+        <P>LifeTracker’s server needs a few keys to talk to other services: the AIs, Google, the email sender. <b>Me → Settings → 🗝️ Keys on the server</b> lists every one, each with what it’s for and its name as Supabase spells it.</P>
+        <P><b>✓ Set up</b> means the server has it. <b>○ Missing</b> means something won’t work until you add it. <b>○ Optional</b> means the app works without it (for example Claude, the paid AI, or the email sender). <b>Get key</b> opens the page where you make that key; <b>How</b> is for the ones that are just a long random text you make up yourself.</P>
+        <P>The keys themselves never come to the app: it only learns “there” or “not there”. You add or change them in Supabase → Edge Functions → Secrets (the app can’t do it for you); the list updates the next time you open it.</P>
+        <Example caption="Made-up example: two keys there, Claude left out on purpose, Google still to add.">
+          <KeyRows keys={KEYS_EX} example />
+        </Example>
       </Fold>
     </div>
     </PeopleCtx.Provider>

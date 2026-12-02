@@ -11,6 +11,7 @@ import { flushTexts } from './texts';
 import type { Spot, Weekend } from '../../supabase/functions/_shared/place.ts';
 import { onList, spotToPlace, type ListPlace } from '../../supabase/functions/_shared/myList.ts';
 import type { GoogleExtra } from '../components/GoogleAccounts';
+import type { KeyState } from '../../supabase/functions/_shared/keys.ts';
 
 /** What the server reports (bank, Google, AI use today, last automatic run, which keys are set). */
 export interface Status {
@@ -25,6 +26,7 @@ export interface Status {
   lastRun: { lastRun?: string; steps?: string[]; errors?: string[] } | null;
   aiUsed: Record<string, number>;
   keys: Record<'gemini' | 'groq' | 'openrouter' | 'claude' | 'google' | 'email' | 'secret', boolean>;
+  keyList?: KeyState[]; // 🗝️ Settings → Keys on the server (set or not only, never a value)
   email?: string;
 }
 
