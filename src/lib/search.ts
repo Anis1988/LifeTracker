@@ -91,6 +91,7 @@ export const GUIDE_TOPICS: { icon: string; title: string; words: string }[] = [
   { icon: '🤖', title: 'The AI and what it costs', words: 'ai gemini claude cost free paid limit' },
   { icon: '🔐', title: 'Privacy', words: 'privacy data security' },
   { icon: '🛠️', title: 'Setting it up (one time)', words: 'setup setting up keys connect' },
+  { icon: '🗝️', title: 'Keys on the server', words: 'keys key api secrets server set up missing optional get key supabase gemini claude google resend' },
 ];
 
 // ---------- folding (lower case, no accents) with a map back to the original letters, for highlighting ----------

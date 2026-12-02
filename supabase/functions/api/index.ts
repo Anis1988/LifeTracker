@@ -22,6 +22,7 @@ import { PERSON_COLORS } from '../_shared/mailPeople.ts';
 import { mailNowWait, type Item, type MailCheck, type Sender } from '../_shared/model.ts';
 import { BARCODE_FORMATS, type BarcodeFormat } from '../_shared/barcode.ts';
 import { isPaused, PAUSED_TEXT, setPaused } from '../_shared/pause.ts';
+import { keyStates } from '../_shared/keys.ts';
 
 /**
  * The app's server (POST /functions/v1/api {action, ...}), signed-in users only. Everything you can see or change
@@ -111,6 +112,8 @@ async function handle(req: Request): Promise<Response> {
             gemini: !!env('GEMINI_API_KEY'), groq: !!env('GROQ_API_KEY'), openrouter: !!env('OPENROUTER_API_KEY'), claude: !!env('ANTHROPIC_API_KEY'),
             google: !!(env('GOOGLE_CLIENT_ID') && env('GOOGLE_CLIENT_SECRET')), email: !!env('RESEND_API_KEY'), secret: env('LT_SECRET_KEY').length >= 16,
           },
+          // 🗝️ Settings → Keys on the server: every key/setting with set or not (only booleans, never a value).
+          keyList: keyStates(env),
           email: user.email,
         });
       }

@@ -20,14 +20,12 @@ import { PROVIDERS, mailEveryWords, providerOf, type Provider, type Settings as 
 import { MailEveryPicker, MailPill } from '../components/MailCheck';
 import { EmailControls } from '../components/Emails';
 import { emailsWords } from '../../supabase/functions/_shared/emails.ts';
+import { KeyRows, keysLine } from '../components/Keys';
+import { SECRETS_URL } from '../../supabase/functions/_shared/keys.ts';
 
 const REMINDS: [string, string][] = [['1440,120', '1 day and 2 hours before'], ['1440,60', '1 day and 1 hour before'], ['1440', '1 day before'], ['120', '2 hours before'], ['60', '1 hour before'], ['', 'No reminder']];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const secOfHash = () => location.hash.match(/^#\/me\/settings\/([a-z]+)/)?.[1] ?? null;
-
-const Ready = ({ ok, label }: { ok: boolean; label: string }) => (
-  <span className={`chip ${ok ? 'border-emerald-300 text-emerald-800 dark:border-emerald-800 dark:text-emerald-200' : 'border-slate-900/10 dark:border-white/10 text-slate-500 dark:text-slate-400 dark:border-slate-700'}`}>{ok ? '✓' : '○'} {label}</span>
-);
 
 export function Settings() {
   const st = useStore();
@@ -456,17 +454,19 @@ export function Settings() {
     <p className="text-xs text-slate-500 dark:text-slate-400">This line shows at the top of every tab once Gmail is connected; tap it to come back here.</p>
   </>);
 
+  // 🗝️ Every key/setting the server reads: set or not (the server never sends a value).
+  const keyList = status?.keyList;
+  const keysInfo = keyList?.length ? keysLine(keyList) : null;
+  const keysBody = (<>
+    <p className="text-sm text-slate-600 dark:text-slate-300">What the server has. Only <b>✓ set up</b> or <b>○ not</b> comes to this screen, never the keys themselves. The app can’t set them: add or change them in <b>Supabase → Edge Functions → Secrets</b>.</p>
+    {keyList?.length ? <KeyRows keys={keyList} />
+      : <p className="text-sm text-slate-500 dark:text-slate-400">{st.statusErr ? `The server didn’t answer: ${st.statusErr}` : status ? 'The server hasn’t sent the list yet: it comes with its next update.' : 'Loading…'}</p>}
+    <a className="btn" href={SECRETS_URL} target="_blank" rel="noreferrer">Open Supabase secrets <span aria-hidden="true">↗</span></a>
+    <p className="text-xs text-slate-500 dark:text-slate-400">○ Optional = the app works without it. <span className="num">SUPABASE_URL</span> and <span className="num">SUPABASE_SERVICE_ROLE_KEY</span> are Supabase’s own (built in). The website’s own two (<span className="num">VITE_SUPABASE_URL</span>, <span className="num">VITE_SUPABASE_ANON_KEY</span>) are GitHub Actions variables.</p>
+  </>);
+
   const accountBody = (<>
-    {status && (
-      <div className="flex flex-wrap gap-1.5">
-        <Ready ok={status.keys.secret} label="Secret key" />
-        <Ready ok={status.keys.gemini} label="Gemini" />
-        <Ready ok={status.keys.groq} label="Groq" />
-        <Ready ok={status.keys.claude} label="Claude" />
-        <Ready ok={status.keys.google} label="Google" />
-        <Ready ok={status.keys.email} label="Email" />
-      </div>
-    )}
+    {keysInfo && <button type="button" className="btn w-full justify-between" onClick={() => show('keys')}><span>🗝️ Keys on the server: {keysInfo.text}</span><span aria-hidden="true">→</span></button>}
     {status?.lastRun?.lastRun && <p className="text-xs text-slate-500 dark:text-slate-400">Last automatic run {new Date(status.lastRun.lastRun).toLocaleString()}: {[...(status.lastRun.steps ?? []), ...(status.lastRun.errors ?? []).map((e) => `⚠ ${e}`)].join(' · ') || 'nothing to do'}</p>}
     <div className="flex flex-wrap gap-2">
       <button className="btn" onClick={() => void exportAll()}>⬇ Download all my data</button>
@@ -492,6 +492,7 @@ export function Settings() {
     { ...SEC.week, status: s.emails.kinds.week && s.emails.on && s.emails.often !== 'never' && s.emails.often !== 'important' ? `In the email on ${DAYS[s.week.day]}` : 'On Home only', off: !s.emails.kinds.week, body: weekBody },
     { ...SEC.alerts, status: 'In the app', body: alertsBody },
     { ...SEC.ai, status: status ? `${nAi} AI${nAi === 1 ? '' : 's'} set up` : `${free.map((p) => providerOf(p).name).join(' → ')} → Claude`, body: aiBody },
+    { ...SEC.keys, status: keysInfo?.text ?? (status ? 'Not sent yet' : '…'), off: !keysInfo || keysInfo.missing > 0, body: keysBody },
     { ...SEC.apps, status: 'All your apps and their AI cost', href: appsUrl() },
     { ...SEC.guide, status: 'How everything works, in plain words', href: '#/guide' },
     { ...SEC.account, status: st.session.user.email ?? '', body: accountBody },

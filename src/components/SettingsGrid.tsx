@@ -26,9 +26,10 @@ export const SETTINGS_INDEX = {
   week: { id: 'week', icon: '📊', title: 'My week', words: 'my week weekly email summary day send' },
   alerts: { id: 'alerts', icon: '🔔', title: 'Heads-ups', words: 'heads-ups notifications alerts bills due autopay renewals contract warn days before' },
   ai: { id: 'ai', icon: '🤖', title: 'AI', words: 'ai that reads bills gemini groq openrouter claude paid free order daily limit model' },
+  keys: { id: 'keys', icon: '🗝️', title: 'Keys on the server', words: 'keys key api server secrets set up missing optional supabase edge functions gemini groq openrouter claude anthropic google client resend cron secret site url allowed emails env' },
   apps: { id: 'apps', icon: '📱', title: 'My apps', words: 'my apps other apps cost' },
   guide: { id: 'guide', icon: '❓', title: 'Guide', words: 'guide help how does it work where did it go tabs menu' },
-  account: { id: 'account', icon: '⚙️', title: 'Account & data', words: 'account data export download sign out log out keys server last run email' },
+  account: { id: 'account', icon: '⚙️', title: 'Account & data', words: 'account data export download sign out log out last run email' },
 } satisfies Record<string, { id: string; icon: string; title: string; words: string }>;
 
 /** Deep link to one section: "#/me/settings/nearby" opens Me → Settings with Nearby open. */
